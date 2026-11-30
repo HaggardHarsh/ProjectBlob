@@ -26,6 +26,21 @@ def test_private_token_reuse(tmp_path):
     assert ipc_token(path) == token
 
 
+def test_existing_foreign_owned_token_is_not_adopted(tmp_path, monkeypatch):
+    import win32security
+    path = tmp_path / "private/token"
+    token = ipc_token(path, create=True)
+    original = win32security.GetNamedSecurityInfo
+    foreign = win32security.SECURITY_DESCRIPTOR()
+    foreign.SetSecurityDescriptorOwner(win32security.CreateWellKnownSid(win32security.WinWorldSid), False)
+    def descriptor(name, *args):
+        return foreign if os.path.normcase(name) == os.path.normcase(str(path)) else original(name, *args)
+    monkeypatch.setattr(win32security, "GetNamedSecurityInfo", descriptor)
+    with pytest.raises(ValueError, match="owned by the current Windows account"):
+        ipc_token(path, create=True)
+    assert path.read_text().strip() == token
+
+
 def test_rejects_broad_windows_access_list(tmp_path, monkeypatch):
     import ntsecuritycon
     import win32security

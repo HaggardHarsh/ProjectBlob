@@ -77,6 +77,19 @@ endif()
 # ─── Compiler Warnings ───
 if(MSVC)
     target_compile_options(blob_overlay PRIVATE /W4 /utf-8)
+    # Deploy the compiler runtime beside the executable for PCs without VC Redist.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    set(CMAKE_INSTALL_OPENMP_LIBRARIES TRUE)
+    include(InstallRequiredSystemLibraries)
+    if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+        message(FATAL_ERROR "MSVC redistributable libraries were not found")
+    endif()
+    foreach(runtime IN LISTS CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+        add_custom_command(TARGET blob_overlay POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${runtime}" "$<TARGET_FILE_DIR:blob_overlay>"
+            VERBATIM)
+    endforeach()
 else()
 target_compile_options(blob_overlay PRIVATE
     -Wall -Wextra -Wpedantic

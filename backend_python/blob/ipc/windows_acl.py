@@ -15,12 +15,28 @@ def current_user():
 
 def private_directory(path):
     user = current_user()
+    try:
+        path.mkdir(parents=True)
+    except FileExistsError:
+        if not path.is_dir() or path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+            raise ValueError("Private Windows storage must be a real directory.")
+        owner = win32security.GetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
+            win32security.OWNER_SECURITY_INFORMATION).GetSecurityDescriptorOwner()
+        if owner != user:
+            raise ValueError("Private storage must be owned by the current Windows account.")
+    else:
+        own_created(path)
     acl = win32security.ACL()
     flags = win32con.OBJECT_INHERIT_ACE | win32con.CONTAINER_INHERIT_ACE
     acl.AddAccessAllowedAceEx(win32security.ACL_REVISION, flags, ntsecuritycon.FILE_ALL_ACCESS, user)
     win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
         win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
         None, None, acl, None)
+
+def own_created(path):
+    # Elevated tokens can default to a group owner. Only call for new objects.
+    win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
+        win32security.OWNER_SECURITY_INFORMATION, current_user(), None, None, None)
 
 def validate(path):
     try:

@@ -12,6 +12,9 @@ import time
 
 
 def verify(bundle):
+    for directory in (bundle / "app", bundle / "runtime"):
+        for name in ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+            assert (directory / name).is_file(), f"Missing app-local runtime: {directory / name}"
     import grpc
     import psutil
     from blob.config import BlobConfig, default_resource

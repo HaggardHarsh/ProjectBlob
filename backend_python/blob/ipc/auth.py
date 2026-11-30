@@ -9,11 +9,12 @@ import stat
 def ipc_token(path, *, create=False):
     path = Path(path).expanduser()
     if create:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if os.name == "nt":
-            from blob.ipc.windows_acl import private_directory, validate
+            from blob.ipc.windows_acl import own_created, private_directory, validate
             private_directory(path.parent)
             validate(path.parent)
+        else:
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if os.name != "nt" and path.parent.stat().st_mode & 0o077:
             raise ValueError("IPC credentials must be stored in a private directory (0700).")
         try:
@@ -23,6 +24,8 @@ def ipc_token(path, *, create=False):
         else:
             with os.fdopen(fd, "w") as file:
                 file.write(secrets.token_hex(32) + "\n")
+            if os.name == "nt":
+                own_created(path)
     if os.name == "nt":
         from blob.ipc.windows_acl import validate
         if path.is_symlink() or getattr(path, "is_junction", lambda: False)():

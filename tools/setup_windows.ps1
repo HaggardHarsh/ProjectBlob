@@ -19,7 +19,7 @@ Invoke-Checked $Python @("-m", "venv", ".venv")
 $pythonExe = Join-Path $root ".venv/Scripts/python.exe"
 Invoke-Checked $pythonExe @("-m", "pip", "install", "--upgrade", "pip")
 Invoke-Checked $pythonExe @("-m", "pip", "install", "-c", "requirements/windows-py314.lock", "-e", "backend_python[dev]")
-$env:VCPKG_MAX_CONCURRENCY = "2"
-Invoke-Checked cmake @("-S", "frontend_cpp", "-B", "frontend_cpp/build-windows", "-A", "x64", "-DCMAKE_TOOLCHAIN_FILE=$toolchain", "-DVCPKG_TARGET_TRIPLET=x64-windows")
+if (-not $env:VCPKG_MAX_CONCURRENCY) { $env:VCPKG_MAX_CONCURRENCY = "2" }
+Invoke-Checked cmake @("-S", "frontend_cpp", "-B", "frontend_cpp/build-windows", "-A", "x64", "-DCMAKE_TOOLCHAIN_FILE=$toolchain", "-DVCPKG_TARGET_TRIPLET=x64-windows", "-DVCPKG_OVERLAY_TRIPLETS=$root/frontend_cpp/triplets")
 Invoke-Checked cmake @("--build", "frontend_cpp/build-windows", "--config", "Release", "--parallel", "2")
 Write-Host "Setup complete. Open Run Blob.cmd or run tools/start_windows.ps1."

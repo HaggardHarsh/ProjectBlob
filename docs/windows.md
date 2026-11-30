@@ -40,7 +40,7 @@ Install Windows x64 Python 3.14, Git, CMake, and Visual Studio 2022 Build Tools 
     .\tools\setup_windows.ps1
     .\tools\start_windows.ps1
 
-The manifest pins the native dependency baseline. requirements/windows-py314.lock pins the core Python dependency versions. The source launcher accepts -PythonPath and -DataDirectory.
+The manifest pins the native dependency baseline. Setup uses a release-only vcpkg triplet because it builds the Release companion. requirements/windows-py314.lock pins the core Python dependency versions. The source launcher accepts -PythonPath and -DataDirectory.
 
 ## Validate and package
 

@@ -58,6 +58,14 @@ def build(args):
             raise SystemExit("No app-local DLLs found. Build with vcpkg's app-local deployment enabled.")
         for library in libraries:
             shutil.copy2(library, app)
+        for name in ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+            if not (app / name).is_file():
+                raise SystemExit(f"The app-local Microsoft runtime is missing {name}. Rebuild the native app.")
+        # Native Python wheels also need the C++ runtime next to python.exe.
+        for library in app.glob("*.dll"):
+            if library.name.lower().startswith(("msvcp", "vcruntime", "concrt", "vcomp")):
+                if not (runtime / library.name).exists():
+                    shutil.copy2(library, runtime)
         shutil.copy2(ROOT / "LICENSE", bundle)
         shutil.copy2(ROOT / "docs/windows.md", bundle / "README.md")
         licenses = bundle / "licenses/native"

@@ -20,19 +20,22 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       ANONYMIZED_TELEMETRY: "False"
+      VCPKG_MAX_CONCURRENCY: "4"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14.10"
           architecture: x64
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: native_cache
         with:
           path: .runtime/vcpkg-cache
-          key: windows-native-${{ matrix.os }}-${{ hashFiles('frontend_cpp/vcpkg.json', '.github/workflows/windows.yml') }}
+          key: windows-native-${{ matrix.os }}-${{ hashFiles('frontend_cpp/vcpkg.json', 'frontend_cpp/triplets/*.cmake', '.github/workflows/windows.yml') }}
+          restore-keys: windows-native-${{ matrix.os }}-
       - name: Prepare pinned native dependencies
         shell: pwsh
         run: |
@@ -53,6 +56,12 @@ jobs:
           & ./.runtime/vcpkg/bootstrap-vcpkg.bat -disableMetrics
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./tools/setup_windows.ps1 -VcpkgRoot "$pwd/.runtime/vcpkg"
+      - name: Preserve completed dependencies even if later checks fail
+        if: always() && steps.native_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .runtime/vcpkg-cache
+          key: ${{ steps.native_cache.outputs.cache-primary-key }}
       - name: Check rendering and real console launch
         run: ctest --test-dir frontend_cpp/build-windows -C Release --output-on-failure
       - name: Check Windows authentication and C++ transport
