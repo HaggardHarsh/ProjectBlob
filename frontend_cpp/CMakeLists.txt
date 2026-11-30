@@ -11,6 +11,14 @@ if(DEFINED SDL2_VERSION AND SDL2_VERSION VERSION_LESS "2.0.18")
     message(FATAL_ERROR "Blob needs SDL 2.0.18 or newer for smooth geometry rendering")
 endif()
 find_package(gRPC CONFIG REQUIRED)
+find_package(Protobuf CONFIG QUIET)
+if(NOT TARGET protobuf::libprotobuf)
+    find_package(Protobuf REQUIRED)
+endif()
+
+if(WIN32)
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 find_package(X11 QUIET)
 
 # ─── Proto Generation ───
@@ -21,8 +29,8 @@ set(PROTO_HDR "${CMAKE_CURRENT_BINARY_DIR}/blob_service.pb.h")
 set(GRPC_SRC "${CMAKE_CURRENT_BINARY_DIR}/blob_service.grpc.pb.cc")
 set(GRPC_HDR "${CMAKE_CURRENT_BINARY_DIR}/blob_service.grpc.pb.h")
 
-find_program(PROTOC protoc)
-find_program(GRPC_CPP_PLUGIN grpc_cpp_plugin)
+set(PROTOC $<TARGET_FILE:protobuf::protoc>)
+set(GRPC_CPP_PLUGIN $<TARGET_FILE:gRPC::grpc_cpp_plugin>)
 
 add_custom_command(
     OUTPUT ${PROTO_SRC} ${PROTO_HDR} ${GRPC_SRC} ${GRPC_HDR}
@@ -50,6 +58,7 @@ file(GLOB_RECURSE SRC_FILES
 
 # ─── Executable ───
 add_executable(blob_overlay ${SRC_FILES})
+target_compile_definitions(blob_overlay PRIVATE SDL_MAIN_HANDLED)
 
 target_link_libraries(blob_overlay
     SDL2::SDL2
@@ -66,11 +75,15 @@ if(X11_FOUND)
 endif()
 
 # ─── Compiler Warnings ───
+if(MSVC)
+    target_compile_options(blob_overlay PRIVATE /W4 /utf-8)
+else()
 target_compile_options(blob_overlay PRIVATE
     -Wall -Wextra -Wpedantic
     -Wno-unused-parameter
     -Wno-unused-variable
 )
+endif()
 
 add_executable(blob_ipc_smoke
     tests/grpc_client_smoke.cpp
@@ -119,3 +132,11 @@ target_include_directories(blob_bubble_smoke PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
 target_link_libraries(blob_bubble_smoke SDL2::SDL2 blob_protocol)
 add_test(NAME blob_bubble_smoke COMMAND blob_bubble_smoke)
 set_tests_properties(blob_bubble_smoke PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+
+if(WIN32 AND TARGET SDL2::SDL2main)
+    target_link_libraries(blob_render_smoke SDL2::SDL2main)
+    target_link_libraries(blob_attachment_drop_smoke SDL2::SDL2main)
+    target_link_libraries(blob_animation_smoke SDL2::SDL2main)
+    target_link_libraries(blob_bubble_smoke SDL2::SDL2main)
+endif()
+

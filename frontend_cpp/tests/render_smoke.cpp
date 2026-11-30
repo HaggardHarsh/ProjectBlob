@@ -86,7 +86,7 @@ void save(const char* directory, const char* name, std::vector<unsigned char>& p
 }
 }
 
-int main() {
+int main(int, char**) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) return 1;
     SDL_Window* window = SDL_CreateWindow("Blob render test", 0, 0, width, height, SDL_WINDOW_HIDDEN);
     if (!window) return 2;

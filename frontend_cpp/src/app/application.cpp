@@ -53,6 +53,10 @@ namespace {
 struct DesktopStatus { bool connected = false, shield = true, paused = false, cloud = false; };
 struct SdlRuntime {
     SdlRuntime() {
+#ifdef _WIN32
+        SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
+        SDL_SetMainReady();
         const char* driver = nullptr;
 #ifdef __linux__
         const auto environment = [](const char* name) {

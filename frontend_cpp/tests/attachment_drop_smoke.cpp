@@ -41,7 +41,7 @@ InputEvent drop(InputHandler& input, const char* path) {
     return input.processEvent(event);
 }
 
-int main() {
+int main(int, char**) {
     try {
         InputHandler input;
         SDL_Event event{};
