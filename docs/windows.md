@@ -2,7 +2,7 @@
 
 ## Run the Windows bundle
 
-Download the Blob-Windows-x64 artifact from the Windows 11 companion workflow for the commit you want to run. Extract the ZIP completely and open Run Blob.cmd inside Blob-Windows-x64.
+Download the Blob-Windows-x64 artifact from the Windows 11 companion workflow for the commit you want to run. Extract the downloaded artifact, then extract the Blob-Windows-x64.zip inside it completely. Open Run Blob.cmd inside Blob-Windows-x64.
 
 The bundle includes Python, the backend, the animated character, and their native libraries. It runs as your Windows user account. Double-click Blob to open chat and close the character to end its session.
 

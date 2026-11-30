@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import blob
 from blob.privacy.controls import PrivacyControls
 from blob.skills.commands import handle_skill_command
 from blob.skills.registry import SkillRegistry
@@ -101,7 +102,7 @@ def test_rejects_corrupt_snapshots_and_failed_updates_preserve_active_skill(tmp_
 
 def test_uninstall_override_restores_bundled_skill(tmp_path):
     registry = SkillRegistry(tmp_path / "installed")
-    bundled = Path(__file__).resolve().parents[1] / "blob/data/skills"
+    bundled = Path(blob.__file__).resolve().parent / "data/skills"
     registry.load_directory(bundled)
     slug = "git_status_checker"
     assert registry.package(slug)["bundled"]
