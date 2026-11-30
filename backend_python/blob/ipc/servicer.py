@@ -2,10 +2,20 @@ import logging
 from blob.ipc import blob_service_pb2_grpc, blob_service_pb2
 import asyncio
 import secrets
+import sys
 import grpc
 from blob.privacy.controls import PrivacyBlocked
 
 logger = logging.getLogger(__name__)
+
+def _shield_active(orchestrator):
+    sampler = getattr(orchestrator, "screen_sampler", None)
+    shield = sampler.privacy_shield if sampler else None
+    if sys.platform == "win32":
+        controls = getattr(orchestrator, "controls", None)
+        return bool(controls and controls.paused)
+    return bool(shield and shield.is_capture_blocked())
+
 
 class BlobServiceServicer(blob_service_pb2_grpc.BlobServiceServicer):
     def __init__(self, dispatcher, orchestrator, *, token=None):
@@ -71,7 +81,7 @@ class BlobServiceServicer(blob_service_pb2_grpc.BlobServiceServicer):
         shield = self.orchestrator.screen_sampler.privacy_shield if getattr(self.orchestrator, "screen_sampler", None) else None
         if shield:
             initial = blob_service_pb2.BackendEvent()
-            initial.privacy.activated = shield.is_capture_blocked()
+            initial.privacy.activated = _shield_active(self.orchestrator)
             controls = getattr(self.orchestrator, "controls", None)
             if controls:
                 initial.privacy.controls_available = True
@@ -147,8 +157,7 @@ class BlobServiceServicer(blob_service_pb2_grpc.BlobServiceServicer):
                 self.orchestrator.proactive.presence(client_id, event.heartbeat)
             response = blob_service_pb2.BackendEvent()
             response.heartbeat.llm_loaded = True
-            shield = getattr(getattr(self.orchestrator, "screen_sampler", None), "privacy_shield", None)
-            response.heartbeat.privacy_shield_active = bool(shield and shield.is_capture_blocked())
+            response.heartbeat.privacy_shield_active = _shield_active(self.orchestrator)
             await self.dispatcher.broadcast(response)
         elif event.HasField('proactive_feedback') and getattr(self.orchestrator, "proactive", None):
             await self.orchestrator.proactive.feedback(client_id, event.proactive_feedback)
@@ -194,10 +203,9 @@ class BlobServiceServicer(blob_service_pb2_grpc.BlobServiceServicer):
     async def GetBlobState(self, request, context):
         await self._authorize(context)
         store = self.orchestrator.vector_store
-        shield = self.orchestrator.screen_sampler.privacy_shield if self.orchestrator.screen_sampler else None
         return blob_service_pb2.BlobState(
             loaded_skills=sorted(self.orchestrator.skill_registry.skills),
-            privacy_shield_active=bool(shield and shield.is_capture_blocked()),
+            privacy_shield_active=_shield_active(self.orchestrator),
             memories_stored=store.episodic.count() + store.semantic.count() + store.middle.count(),
         )
 

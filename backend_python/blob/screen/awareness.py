@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import time
+import sys
 
 from blob.privacy.screen_filter import activity_summary, sensitive_window
 from blob.skills.base import _skill_executor
@@ -37,7 +38,7 @@ class ScreenAwareness:
 
     @property
     def enabled(self):
-        return self.controls.state.get("awareness_enabled", False)
+        return sys.platform != "win32" and self.controls.state.get("awareness_enabled", False)
 
     def clear(self, reason="Activity context cleared"):
         self.activity = None
@@ -81,6 +82,8 @@ class ScreenAwareness:
 
     def command(self, text, orchestrator):
         parts = text.casefold().split()
+        if sys.platform == "win32" and parts[1:] != ["off"]:
+            return "Screen awareness is unavailable in the Windows core companion."
         if len(parts) == 1 or parts[1:] == ["status"]:
             return self.status()
         if parts[1:] in (["on"], ["off"]):
