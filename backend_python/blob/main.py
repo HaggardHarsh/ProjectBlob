@@ -11,8 +11,6 @@ from blob.privacy.shield import PrivacyShield
 from blob.screen.sampler import ScreenSampler
 from blob.screen.ocr import OCRProcessor
 from blob.screen.awareness import ScreenAwareness
-from blob.memory.vector_store import VectorStore
-from blob.ai.orchestrator import BlobOrchestrator
 from blob.privacy.controls import PrivacyControls
 
 logging.basicConfig(level=logging.WARNING)
@@ -25,6 +23,31 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 async def read_cli_line():
     """Wait for terminal input without keeping a thread blocked in input()."""
+    if sys.platform == "win32":
+        # A daemon reader lets cancelled chat exit even while Windows input blocks.
+        import threading
+        loop = asyncio.get_running_loop()
+        result = loop.create_future()
+
+        def finish(value, error):
+            if not result.done():
+                if error is not None:
+                    result.set_exception(error)
+                else:
+                    result.set_result(value)
+
+        def read():
+            try:
+                value, error = input("Blob> "), None
+            except (EOFError, OSError) as exc:
+                value, error = None, exc
+            try:
+                loop.call_soon_threadsafe(finish, value, error)
+            except RuntimeError:
+                pass  # The caller closed its event loop after cancelling input.
+
+        threading.Thread(target=read, daemon=True, name="blob-terminal-input").start()
+        return await result
     loop = asyncio.get_running_loop()
     future = loop.create_future()
     fd = sys.stdin.fileno()
@@ -55,10 +78,16 @@ async def read_cli_line():
         loop.remove_reader(fd)
 
 async def main_async(*, daemon=False):
+    from blob.memory.vector_store import VectorStore
+    from blob.ai.orchestrator import BlobOrchestrator
     config = BlobConfig.load()
     controls = PrivacyControls(config.privacy_settings_path)
     os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
     
+    if sys.platform == "win32":
+        from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
+        # Keep Chroma's persisted default embedding identity across upgrades.
+        ONNXMiniLM_L6_V2.DOWNLOAD_PATH = Path(config.memory_db_path).parent / "embedding-models" / ONNXMiniLM_L6_V2.MODEL_NAME
     vector_store = VectorStore(config.memory_db_path, controls=controls)
     
     from blob.skills.registry import SkillRegistry
@@ -183,8 +212,12 @@ async def main_async(*, daemon=False):
         stop_event.set()
 
     loop = asyncio.get_running_loop()
-    loop.add_signal_handler(signal.SIGINT, handle_sigint)
-    loop.add_signal_handler(signal.SIGTERM, handle_sigint)
+    if sys.platform == "win32":
+        signal.signal(signal.SIGINT, lambda *_: loop.call_soon_threadsafe(handle_sigint))
+        signal.signal(signal.SIGTERM, lambda *_: loop.call_soon_threadsafe(handle_sigint))
+    else:
+        loop.add_signal_handler(signal.SIGINT, handle_sigint)
+        loop.add_signal_handler(signal.SIGTERM, handle_sigint)
     
     await stop_event.wait()
     
