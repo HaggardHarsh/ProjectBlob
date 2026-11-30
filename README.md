@@ -14,7 +14,7 @@ A useful personal assistant needs continuity: your preferred name, your current 
 
 Blob brings that continuity onto the desktop as a small blue slime with expressive eyes, a moving jelly body, and a terminal you can open whenever you need it. It can help you understand a lesson, turn a PDF into a study plan, remember a preference, or schedule a reminder. Its appearance responds to the conversation, and local interactions make it feel present between tasks.
 
-**Our aim is a companion that becomes more useful as it gets to know you, while keeping observation and actions under your control.** We are building for students, developers, and people who spend long hours working at a computer. The current release is a Linux desktop beta.
+**Our aim is a companion that becomes more useful as it gets to know you, while keeping observation and actions under your control.** We are building for students, developers, and people who spend long hours working at a computer. The desktop beta supports Linux and the Windows 11 core companion. See [Windows setup](docs/windows.md) for the standalone Windows bundle and its supported features.
 
 ## What makes Blob different
 
@@ -354,3 +354,7 @@ Feature guides: [attachments and saved work](docs/architecture.md#attachment-flo
 Blob's source code is available under the [MIT License](LICENSE). Third-party models and runtimes retain their respective licenses.
 
 Built for the NVIDIA × Nebius Global AI Hackathon, Personal AI Track.
+
+## Windows core companion
+
+See [Windows setup](docs/windows.md) for native Windows 11 setup, chat, and animated reactions.
