@@ -22,6 +22,7 @@ dependencies = [
     "pypdfium2>=4.30,<6",
     "dbus-next>=0.2.3; sys_platform == 'linux'",
     "psutil>=5.9.6",
+    "pywin32>=306; sys_platform == 'win32'",
     "pydantic>=2.4.2",
     "watchdog>=3.0.0"
 ]

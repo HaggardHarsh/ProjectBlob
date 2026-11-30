@@ -58,7 +58,10 @@ class PrivacyControls:
                     Path(state["active_project"]).is_relative_to(root) for root in state["approved_folders"]):
                 state["active_project"] = None
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if self.path.parent.stat().st_mode & 0o077:
+            if os.name == "nt":
+                from blob.ipc.windows_acl import private_directory
+                private_directory(self.path.parent)
+            if os.name != "nt" and self.path.parent.stat().st_mode & 0o077:
                 raise ValueError("Privacy settings must be stored in a private directory (0700).")
             with tempfile.NamedTemporaryFile(mode="w", dir=self.path.parent, delete=False) as file:
                 temporary = Path(file.name)
