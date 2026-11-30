@@ -20,10 +20,20 @@ def default_resource(filename):
     return str(legacy if checkout.is_file() and legacy.is_file() else Path(__file__).resolve().parent / "data" / filename)
 
 
+def user_data_path(relative):
+    if os.environ.get("BLOB_DATA_DIR"):
+        return str(Path(os.environ["BLOB_DATA_DIR"]).expanduser() / relative)
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "ProjectBlob"
+    else:
+        base = Path.home() / ".blob"
+    return str(base / relative)
+
+
 class BlobConfig(BaseModel):
     ipc_address: str = Field(default="localhost:50051")
-    ipc_token_path: str = Field(default_factory=lambda: str(Path.home() / ".blob/ipc.token"))
-    privacy_settings_path: str = Field(default_factory=lambda: str(Path.home() / ".blob/privacy.json"))
+    ipc_token_path: str = Field(default_factory=lambda: user_data_path("private/ipc.token" if os.name == "nt" else "ipc.token"))
+    privacy_settings_path: str = Field(default_factory=lambda: user_data_path("private/privacy.json" if os.name == "nt" else "privacy.json"))
     model_name: str = Field(default="nvidia/nemotron-3-super-120b-a12b")
     memory_model_name: str = Field(default="nvidia/Nemotron-3_5-Lightning", min_length=1)
     nebius_api_key: str = Field(default=os.environ.get("NEBIUS_API_KEY", ""))
@@ -45,15 +55,15 @@ class BlobConfig(BaseModel):
     agent_max_iterations: int = Field(default=12, ge=1, le=30)
     web_search_provider: Literal["duckduckgo", "brave"] = "duckduckgo"
     brave_search_api_key: str = Field(default="", repr=False)
-    memory_db_path: str = Field(default_factory=lambda: str(Path.home() / ".blob/memory/chromadb"))
+    memory_db_path: str = Field(default_factory=lambda: user_data_path("memory/chromadb"))
     blacklist_path: str = Field(default_factory=lambda: default_resource("blacklist.yaml"))
     personality_path: str = Field(default_factory=lambda: default_resource("blob_personality.yaml"))
     camera_enabled: bool = True
     camera_device_index: int = 0
-    face_db_path: str = Field(default_factory=lambda: str(Path.home() / ".blob/faces"))
-    skills_dir_path: str = Field(default_factory=lambda: str(Path.home() / ".blob/skills"))
-    reminders_db_path: str = Field(default_factory=lambda: str(Path.home() / ".blob/reminders.sqlite3"))
-    documents_dir_path: str = Field(default_factory=lambda: str(Path.home() / ".blob/documents"))
+    face_db_path: str = Field(default_factory=lambda: user_data_path("faces"))
+    skills_dir_path: str = Field(default_factory=lambda: user_data_path("skills"))
+    reminders_db_path: str = Field(default_factory=lambda: user_data_path("reminders.sqlite3"))
+    documents_dir_path: str = Field(default_factory=lambda: user_data_path("documents"))
     screen_sample_interval_sec: int = Field(default=30, ge=5, le=300)
     screen_context_ttl_sec: int = Field(default=90, ge=10, le=300)
     screen_capture_mode: str = Field(default="active_window") # "full_screen" or "active_window"
