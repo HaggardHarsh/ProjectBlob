@@ -47,6 +47,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git -C .runtime/vcpkg checkout --detach FETCH_HEAD
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Shallow tooling checkout also needs the pinned port trees locally.
+          git -C .runtime/vcpkg fetch --depth 1 origin b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & ./.runtime/vcpkg/bootstrap-vcpkg.bat -disableMetrics
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./tools/setup_windows.ps1 -VcpkgRoot "$pwd/.runtime/vcpkg"
