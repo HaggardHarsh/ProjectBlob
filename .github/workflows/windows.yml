@@ -1,0 +1,91 @@
+name: Windows 11 companion
+
+on:
+  push:
+    branches: [main, windows-11-support]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      ANONYMIZED_TELEMETRY: "False"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.10"
+          architecture: x64
+      - uses: actions/cache@v4
+        with:
+          path: .runtime/vcpkg-cache
+          key: windows-native-${{ matrix.os }}-${{ hashFiles('frontend_cpp/vcpkg.json') }}
+      - name: Prepare pinned native dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .runtime/vcpkg-cache | Out-Null
+          $env:VCPKG_DEFAULT_BINARY_CACHE = "$pwd/.runtime/vcpkg-cache"
+          git clone --depth 1 --branch 2024.11.16 https://github.com/microsoft/vcpkg.git .runtime/vcpkg
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./.runtime/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/setup_windows.ps1 -VcpkgRoot "$pwd/.runtime/vcpkg"
+      - name: Check rendering and real console launch
+        run: ctest --test-dir frontend_cpp/build-windows -C Release --output-on-failure
+      - name: Check Windows authentication and C++ transport
+        shell: pwsh
+        run: |
+          $env:BLOB_CPP_SMOKE = "$pwd/frontend_cpp/build-windows/Release/blob_ipc_smoke.exe"
+          ./.venv/Scripts/python -m pytest backend_python/tests/test_windows_core.py backend_python/tests/test_config.py -q -o asyncio_default_fixture_loop_scope=function --junitxml=.runtime/windows-tests.xml
+      - name: Package the standalone companion
+        if: matrix.os == 'windows-2022'
+        run: ./.venv/Scripts/python tools/build_windows_bundle.py --native-dir frontend_cpp/build-windows/Release --licenses-dir frontend_cpp/build-windows/vcpkg_installed/x64-windows/share --output .runtime/Blob-Windows-x64.zip
+      - name: Validate relocation with no developer tools on PATH
+        if: matrix.os == 'windows-2022'
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "Blob ünicode 本地 space"
+          Expand-Archive -LiteralPath .runtime/Blob-Windows-x64.zip -DestinationPath $destination
+          ./.venv/Scripts/python tools/validate_windows_bundle.py --bundle "$destination/Blob-Windows-x64"
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-2022'
+        with:
+          name: Blob-Windows-x64
+          path: .runtime/Blob-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-tests-${{ matrix.os }}
+          path: |
+            .runtime/windows-tests.xml
+            frontend_cpp/build-windows/Testing/Temporary/LastTest.log
+
+  windows-arm-emulation:
+    needs: windows-x64
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Blob-Windows-x64
+          path: .runtime
+      - name: Check the x64 bundle on Windows 11 ARM
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "Blob ünicode 本地 space"
+          Expand-Archive -LiteralPath .runtime/Blob-Windows-x64.zip -DestinationPath $destination
+          & "$destination/Blob-Windows-x64/runtime/python.exe" tools/validate_windows_bundle.py --bundle "$destination/Blob-Windows-x64" --inside-runtime
