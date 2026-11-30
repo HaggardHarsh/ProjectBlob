@@ -140,3 +140,8 @@ if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(blob_bubble_smoke SDL2::SDL2main)
 endif()
 
+if(WIN32)
+    add_executable(blob_windows_launcher_smoke tests/windows_launcher_smoke.cpp src/app/chat_launcher.cpp)
+    target_include_directories(blob_windows_launcher_smoke PRIVATE src)
+    add_test(NAME blob_windows_launcher_smoke COMMAND blob_windows_launcher_smoke)
+endif()

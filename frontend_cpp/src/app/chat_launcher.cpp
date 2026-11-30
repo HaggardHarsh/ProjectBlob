@@ -5,6 +5,13 @@
 #include <cstring>
 #include <iostream>
 #include <utility>
+#include <filesystem>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #ifdef __linux__
 #include <spawn.h>
 #include <sys/wait.h>
@@ -21,9 +28,21 @@ ChatLauncher::ChatLauncher(std::string python) : python_(std::move(python)) {
 #endif
 }
 
-ChatLauncher::~ChatLauncher() { poll(); }
+ChatLauncher::~ChatLauncher() {
+    poll();
+#ifdef _WIN32
+    if (process_) CloseHandle(process_);
+#endif
+}
 
 void ChatLauncher::poll() {
+#ifdef _WIN32
+    if (process_ && WaitForSingleObject(process_, 0) == WAIT_OBJECT_0) {
+        CloseHandle(process_);
+        process_ = nullptr;
+        nextLaunch_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(750);
+    }
+#endif
 #ifdef __linux__
     if (process_ <= 0) return;
     int status = 0;
@@ -39,7 +58,28 @@ void ChatLauncher::poll() {
 }
 
 bool ChatLauncher::launch(bool conversation) {
-#ifdef __linux__
+#ifdef _WIN32
+    poll();
+    if (process_ || std::chrono::steady_clock::now() < nextLaunch_) return false;
+    const wchar_t* configured = _wgetenv(L"BLOB_CHAT_PYTHON");
+    const std::wstring executable = python_.empty()
+        ? (configured ? configured : L"python.exe")
+        : std::filesystem::u8path(python_).wstring();
+    if (executable.find(L'"') != std::wstring::npos) return false;
+    std::wstring command = L"\"" + executable + L"\" -m blob.desktop";
+    if (conversation) command += L" --conversation";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE,
+                        nullptr, nullptr, &startup, &process)) {
+        std::cerr << "Could not open Blob Chat. Windows error " << GetLastError() << '\n';
+        return false;
+    }
+    CloseHandle(process.hThread);
+    process_ = process.hProcess;
+    return true;
+#elif defined(__linux__)
     poll();
     if (process_ > 0 || std::chrono::steady_clock::now() < nextLaunch_) return false;
     char* args[] = {python_.data(), const_cast<char*>("-m"), const_cast<char*>("blob.desktop"),
