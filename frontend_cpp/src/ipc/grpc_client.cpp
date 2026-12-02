@@ -4,11 +4,23 @@
 #include <utility>
 #include <fstream>
 #include <cstdlib>
+#include <filesystem>
 
 static void authorize(grpc::ClientContext& context) {
+#ifdef _WIN32
+    const wchar_t* configured = _wgetenv(L"BLOB_IPC_TOKEN_PATH");
+    const wchar_t* data = _wgetenv(L"BLOB_DATA_DIR");
+    const wchar_t* local = _wgetenv(L"LOCALAPPDATA");
+    const std::filesystem::path root = data ? std::filesystem::path(data)
+        : local ? std::filesystem::path(local) / L"ProjectBlob" : std::filesystem::path();
+    const std::filesystem::path path = configured ? std::filesystem::path(configured)
+        : root.empty() ? std::filesystem::path() : root / L"private/ipc.token";
+#else
     const char* configured = std::getenv("BLOB_IPC_TOKEN_PATH");
     const char* home = std::getenv("HOME");
-    const std::string path = configured ? configured : (home ? std::string(home) + "/.blob/ipc.token" : "");
+    const std::filesystem::path path = configured ? configured
+        : home ? std::string(home) + "/.blob/ipc.token" : "";
+#endif
     std::ifstream file(path);
     std::string token;
     if (file >> token) context.AddMetadata("x-blob-token", token);

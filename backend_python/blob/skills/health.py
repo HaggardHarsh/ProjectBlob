@@ -1,6 +1,7 @@
 """Local capability checks; never execute a skill or make a network request."""
 
 import shlex
+import sys
 import shutil
 
 from blob.skills.command_skill import CommandSkill
@@ -21,13 +22,17 @@ def health(registry, name):
         if getattr(skill, "requires_cloud", False) and not controls.cloud_enabled:
             issues.append("Cloud assistance is off. Use /privacy explain to review data sharing.")
     command_tool = isinstance(skill, CommandSkill) or name in {"git_status", "shell_command"}
+    if sys.platform == "win32" and command_tool:
+        issues.append("Protected command skills are unavailable on Windows.")
+    if sys.platform == "win32" and name == "screen_capture":
+        issues.append("Screen awareness is unavailable in the Windows core companion.")
     if command_tool:
         executable = shlex.split(skill.tool.command)[0] if isinstance(skill, CommandSkill) else ("git" if name == "git_status" else None)
         if executable and not shutil.which(executable):
             issues.append(f"Required command is missing: {executable}.")
         if executable == "curl":
             issues.append("Network commands are blocked by command isolation. Use built-in weather or web tools.")
-        if not shutil.which("bwrap"):
+        if sys.platform != "win32" and not shutil.which("bwrap"):
             issues.append("Bubblewrap is missing. Install it to enable command isolation.")
         if not controls:
             issues.append("Runtime privacy controls are unavailable; isolation cannot be checked.")

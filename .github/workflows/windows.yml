@@ -1,0 +1,112 @@
+name: Windows 11 companion
+
+on:
+  push:
+    branches: [main, windows-11-support]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      ANONYMIZED_TELEMETRY: "False"
+      VCPKG_MAX_CONCURRENCY: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.10"
+          architecture: x64
+      - uses: actions/cache/restore@v4
+        id: native_cache
+        with:
+          path: .runtime/vcpkg-cache
+          key: windows-native-${{ matrix.os }}-${{ hashFiles('frontend_cpp/vcpkg.json', 'frontend_cpp/triplets/*.cmake', '.github/workflows/windows.yml') }}
+          restore-keys: windows-native-${{ matrix.os }}-
+      - name: Prepare pinned native dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .runtime/vcpkg-cache | Out-Null
+          $env:VCPKG_DEFAULT_BINARY_CACHE = "$pwd/.runtime/vcpkg-cache"
+          # Pin the build tooling separately from the manifest's dependency baseline.
+          git init .runtime/vcpkg
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C .runtime/vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C .runtime/vcpkg fetch --depth 1 origin ba33ef1a2fb3c6519e819cd767bb8fd1677f1323
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C .runtime/vcpkg checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Shallow tooling checkout also needs the pinned port trees locally.
+          git -C .runtime/vcpkg fetch --depth 1 origin b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./.runtime/vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/setup_windows.ps1 -VcpkgRoot "$pwd/.runtime/vcpkg"
+      - name: Preserve completed dependencies even if later checks fail
+        if: always() && steps.native_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .runtime/vcpkg-cache
+          key: ${{ steps.native_cache.outputs.cache-primary-key }}
+      - name: Check rendering and real console launch
+        run: ctest --test-dir frontend_cpp/build-windows -C Release --output-on-failure
+      - name: Check Windows authentication and C++ transport
+        shell: pwsh
+        run: |
+          $env:BLOB_CPP_SMOKE = "$pwd/frontend_cpp/build-windows/Release/blob_ipc_smoke.exe"
+          ./.venv/Scripts/python -m pytest backend_python/tests/test_windows_core.py backend_python/tests/test_config.py -q -o asyncio_default_fixture_loop_scope=function --junitxml=.runtime/windows-tests.xml
+      - name: Package the standalone companion
+        if: matrix.os == 'windows-2022'
+        run: ./.venv/Scripts/python tools/build_windows_bundle.py --native-dir frontend_cpp/build-windows/Release --licenses-dir frontend_cpp/build-windows/vcpkg_installed/x64-windows/share --output .runtime/Blob-Windows-x64.zip
+      - name: Validate relocation with no developer tools on PATH
+        if: matrix.os == 'windows-2022'
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "Blob ünicode 本地 space"
+          Expand-Archive -LiteralPath .runtime/Blob-Windows-x64.zip -DestinationPath $destination
+          ./.venv/Scripts/python tools/validate_windows_bundle.py --bundle "$destination/Blob-Windows-x64"
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-2022'
+        with:
+          name: Blob-Windows-x64
+          path: .runtime/Blob-Windows-x64.zip
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-tests-${{ matrix.os }}
+          include-hidden-files: true
+          path: |
+            .runtime/windows-tests.xml
+            frontend_cpp/build-windows/Testing/Temporary/LastTest.log
+
+  windows-arm-emulation:
+    needs: windows-x64
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Blob-Windows-x64
+          path: .runtime
+      - name: Check the x64 bundle on Windows 11 ARM
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "Blob ünicode 本地 space"
+          Expand-Archive -LiteralPath .runtime/Blob-Windows-x64.zip -DestinationPath $destination
+          & "$destination/Blob-Windows-x64/runtime/python.exe" tools/validate_windows_bundle.py --bundle "$destination/Blob-Windows-x64" --inside-runtime

@@ -13,7 +13,7 @@ void advance(AnimationController& animation, int frames) {
     for (int i = 0; i < frames; ++i) animation.update(1.0f / 60);
 }
 
-int main() {
+int main(int, char**) {
     if (SDL_Init(SDL_INIT_TIMER)) return 1;
     int result = 0;
     try {

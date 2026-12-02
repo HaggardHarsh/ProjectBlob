@@ -10,6 +10,13 @@
 #include <vector>
 
 #include <grpcpp/grpcpp.h>
+// WinConTypes.h uses this name for a console mouse flag.
+#ifdef DOUBLE_CLICK
+#undef DOUBLE_CLICK
+#endif
+#ifdef ERROR
+#undef ERROR
+#endif
 #include "blob_service.grpc.pb.h"
 #include "ipc/event_queue.h"
 

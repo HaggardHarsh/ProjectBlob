@@ -7,6 +7,7 @@ __pycache__/
 .coverage
 htmlcov/
 venv/
+.venv/
 env/
 .env
 .env.local
@@ -14,6 +15,7 @@ env/
 
 # C++ Build
 build/
+build-windows/
 bin/
 *.o
 *.a

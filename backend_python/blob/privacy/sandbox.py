@@ -8,6 +8,8 @@ from blob.privacy.controls import PrivacyBlocked
 
 
 def sandbox_command(argv, controls, *, cwd=None):
+    if os.name == "nt":
+        raise PrivacyBlocked("Protected command skills are unavailable on Windows.")
     controls.check()
     generation = controls.generation
     deadline = time.monotonic() + 3

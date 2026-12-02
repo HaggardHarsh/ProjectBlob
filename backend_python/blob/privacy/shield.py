@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import logging
 from blob.privacy.window_monitor import WindowMonitor
 from blob.privacy.blacklist import BlacklistManager
@@ -47,6 +48,8 @@ class PrivacyShield:
         """Distinguish missing desktop integration from sensitive content or pause."""
         if getattr(self, "controls", None) and self.controls.paused:
             return "Screen capture is blocked by the privacy shield while privacy is paused. Use /privacy resume to continue."
+        if sys.platform == "win32":
+            return "Screen awareness is unavailable in the Windows core companion."
         window_info = self.monitor.get_active_window()
         if not window_info or not window_info.title or not window_info.process_name:
             return ("Screen capture is blocked by the privacy shield because the active window could not be verified. "
@@ -60,10 +63,11 @@ class PrivacyShield:
     async def run(self):
         while True:
             try:
-                window_info = self.monitor.get_active_window()
+                window_info = self.monitor.get_active_window() if sys.platform != "win32" else None
                 if ((getattr(self, "controls", None) and self.controls.paused) or
-                        not window_info or not window_info.title or not window_info.process_name or
-                        self.blacklist.is_blacklisted(window_info) or sensitive_window(window_info)):
+                        (sys.platform != "win32" and
+                         (not window_info or not window_info.title or not window_info.process_name or
+                          self.blacklist.is_blacklisted(window_info) or sensitive_window(window_info)))):
                     if not self.is_active:
                         self.is_active = True
                         logger.info("Privacy Shield ACTIVE")
